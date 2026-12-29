@@ -1,0 +1,249 @@
+
+import pyatspi
+
+
+class DesktopLibrary:
+
+    ROBOT_LIBRARY_SCOPE = "SUITE"
+
+    def __init__(self):
+        self.desktop = pyatspi.Registry.getDesktop(0)
+        self.current_element = None
+
+    def get_all_applications(self):
+        applications = []
+
+        for app in self.desktop:
+            if app is not None:
+                applications.append(app.name)
+
+        return applications
+
+    def print_ui_tree(self, application_name):
+        app = self._find_application(application_name)
+
+        if app is None:
+            raise AssertionError(
+                f"Application not found: {application_name}"
+            )
+
+        self._print_children(app, 0)
+
+    def _print_children(self, element, level):
+        indent = "  " * level
+
+        try:
+            name = element.name
+            role = element.getRoleName()
+            print(f"{indent}Name: {name} | Role: {role}")
+        except Exception:
+            pass
+
+        for child in element:
+            self._print_children(child, level + 1)
+
+    def _find_application(self, application_name):
+        for app in self.desktop:
+            if app is not None:
+                if application_name.lower() in app.name.lower():
+                    return app
+
+        return None
+
+    def find_element(self, application_name, name, role=None):
+        app = self._find_application(application_name)
+
+        if app is None:
+            raise AssertionError(
+                f"Application not found: {application_name}"
+            )
+
+        self.current_element = self._search_element(
+            app, name, role
+        )
+
+        if self.current_element is None:
+            raise AssertionError(
+                f"Element not found: {name}"
+            )
+
+        return self.current_element.name
+
+    def _search_element(self, parent, name, role):
+        try:
+            element_name = parent.name or ""
+            element_role = parent.getRoleName().lower()
+
+            if (
+                element_name.lower() == name.lower()
+                and (
+                    role is None
+                    or element_role == role.lower()
+                )
+            ):
+                return parent
+
+        except Exception:
+            pass
+
+        for child in parent:
+            result = self._search_element(child, name, role)
+
+            if result is not None:
+                return result
+
+        return None
+
+    def click_element(self):
+        if self.current_element is None:
+            raise AssertionError("No element selected")
+
+        action = self.current_element.queryAction()
+
+        for index in range(action.nActions):
+            action_name = action.getName(index).lower()
+
+            if action_name == "click":
+                if action.doAction(index):
+                    return
+
+                raise AssertionError("Click action failed")
+
+        raise AssertionError(
+            "Click action is not available for this element"
+        )
+
+    def get_element_name(self):
+        if self.current_element is None:
+            raise AssertionError("No element selected")
+
+        return self.current_element.name
+
+    def get_element_text(self):
+        if self.current_element is None:
+            raise AssertionError("No element selected")
+
+        try:
+            text = self.current_element.queryText()
+            return text.getText(0, -1)
+        except Exception:
+            return self.current_element.name
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+*** Settings ***
+Library    ../Libraries/DesktopLibrary.py
+Library    Process
+
+*** Test Cases ***
+Verify Calculator Application
+    ${apps}=    Get All Applications
+    Log To Console    ${apps}
+
+    Print Ui Tree    Calculator
+
+    Find Element    Calculator    7
+    Click Element
+
+    Find Element    Calculator    Add
+    Click Element
+
+    Find Element    Calculator    5
+    Click Element
+
+    Find Element    Calculator    Equal
+    Click Element
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+robot --outputdir Results Tests/CalculatorTest.robot
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+NUMBER_7 = {
+    "name": "7",
+    "role": "push button"
+}
+
+ADD_BUTTON = {
+    "name": "Add",
+    "role": "push button"
+}
+
+EQUAL_BUTTON = {
+    "name": "Equal",
+    "role": "push button"
+}
+
+
+
+
+
+
+
+
+
+
