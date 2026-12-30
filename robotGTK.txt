@@ -1,0 +1,284 @@
+
+import time
+import subprocess
+
+import pyatspi
+
+from robot.api.deco import keyword, library
+
+
+@library
+class CalculatorLibrary:
+
+    def __init__(self):
+        self.process = None
+        self.desktop = pyatspi.Registry.getDesktop(0)
+        self.application = None
+
+    @keyword("Launch Calculator")
+    def launch_calculator(self):
+
+        self.process = subprocess.Popen(
+            ["gnome-calculator"]
+        )
+
+        time.sleep(3)
+
+        self.application = self.find_application("Calculator")
+
+        if self.application is None:
+            raise AssertionError(
+                "Calculator application not found in AT-SPI tree"
+            )
+
+        print("Calculator launched successfully")
+
+    def find_application(self, app_name):
+
+        for index in range(self.desktop.childCount):
+
+            app = self.desktop.getChildAtIndex(index)
+
+            if app and app.name == app_name:
+                return app
+
+        return None
+
+    def find_element(self, accessible_name, parent=None):
+
+        if parent is None:
+            parent = self.application
+
+        if parent is None:
+            raise AssertionError("Calculator is not connected")
+
+        if parent.name == accessible_name:
+            return parent
+
+        for index in range(parent.childCount):
+
+            child = parent.getChildAtIndex(index)
+
+            if child is None:
+                continue
+
+            result = self.find_element(
+                accessible_name,
+                child
+            )
+
+            if result is not None:
+                return result
+
+        return None
+
+    @keyword("Click Calculator Button")
+    def click_calculator_button(self, button_name):
+
+        element = self.find_element(button_name)
+
+        if element is None:
+            raise AssertionError(
+                f"Button not found: {button_name}"
+            )
+
+        action = element.queryAction()
+
+        if action.nActions == 0:
+            raise AssertionError(
+                f"Element is not actionable: {button_name}"
+            )
+
+        action.doAction(0)
+
+        time.sleep(0.5)
+
+        print(f"Clicked button: {button_name}")
+
+    @keyword("Get Calculator Accessible Text")
+    def get_calculator_accessible_text(self, element_name):
+
+        element = self.find_element(element_name)
+
+        if element is None:
+            raise AssertionError(
+                f"Element not found: {element_name}"
+            )
+
+        try:
+            text_interface = element.queryText()
+
+            return text_interface.getText(
+                0,
+                text_interface.characterCount
+            )
+
+        except NotImplementedError:
+            return element.name
+
+    @keyword("Close Calculator")
+    def close_calculator(self):
+
+        if self.process is not None:
+
+            self.process.terminate()
+            self.process.wait(timeout=5)
+
+            self.process = None
+            self.application = None
+
+            print("Calculator closed successfully")
+
+
+
+Resources/CalculatorResources.robot:
+
+
+*** Settings ***
+Library    ../Libraries/CalculatorLibrary.py
+Variables  ../Locators/CalculatorLocators.py
+
+
+*** Keywords ***
+
+Open Calculator Application
+    Launch Calculator
+
+Close Calculator Application
+    Close Calculator
+
+Click Number
+    [Arguments]    ${number}
+    Click Calculator Button    ${number}
+
+Click Operator
+    [Arguments]    ${operator}
+    Click Calculator Button    ${operator}
+
+Click Equals
+    Click Calculator Button    ${BTN_EQUALS}
+
+Clear Calculator
+    Click Calculator Button    ${BTN_CLEAR}
+
+Get Calculator Result
+    [Arguments]    ${display_name}
+    ${result}=    Get Calculator Accessible Text    ${display_name}
+    RETURN    ${result}
+
+
+
+
+
+Tests/CalculatorTest.robot:
+
+
+*** Settings ***
+Resource          ../Resources/CalculatorResources.robot
+
+Suite Setup       Open Calculator Application
+Suite Teardown    Close Calculator Application
+
+Test Setup        Clear Calculator
+
+
+*** Test Cases ***
+
+TC001 - Verify Calculator Launch
+    Log    Calculator launched successfully
+
+TC002 - Verify Addition
+    Click Number    ${BTN_ONE}
+    Click Operator    ${BTN_PLUS}
+    Click Number    ${BTN_TWO}
+    Click Equals
+
+    ${result}=    Get Calculator Result    ${DISPLAY_NAME}
+    Should Contain    ${result}    3
+
+TC003 - Verify Subtraction
+    Click Number    ${BTN_FIVE}
+    Click Operator    ${BTN_MINUS}
+    Click Number    ${BTN_TWO}
+    Click Equals
+
+    ${result}=    Get Calculator Result    ${DISPLAY_NAME}
+    Should Contain    ${result}    3
+
+TC004 - Verify Multiplication
+    Click Number    ${BTN_THREE}
+    Click Operator    ${BTN_MULTIPLY}
+    Click Number    ${BTN_TWO}
+    Click Equals
+
+    ${result}=    Get Calculator Result    ${DISPLAY_NAME}
+    Should Contain    ${result}    6
+
+TC005 - Verify Division
+    Click Number    ${BTN_EIGHT}
+    Click Operator    ${BTN_DIVIDE}
+    Click Number    ${BTN_TWO}
+    Click Equals
+
+    ${result}=    Get Calculator Result    ${DISPLAY_NAME}
+    Should Contain    ${result}    4
+
+
+
+From the project root, execute:
+robot -d Reports Tests/CalculatorTest.robot
+
+
+To execute an individual test:
+robot -d Reports -t "TC002 - Verify Addition" Tests/CalculatorTest.robot
+
+
+
+
+
+8. Important: Find the actual accessible locators
+Before running all five tests, let's verify the accessibility names.
+
+Add this temporary Python script in your project root as inspect_calculator.py:
+
+import pyatspi
+
+desktop = pyatspi.Registry.getDesktop(0)
+
+
+def inspect_tree(node, level=0):
+
+    indent = "  " * level
+
+    try:
+        print(
+            f"{indent}Name: {node.name} | "
+            f"Role: {node.getRoleName()}"
+        )
+    except Exception:
+        pass
+
+    for index in range(node.childCount):
+
+        child = node.getChildAtIndex(index)
+
+        if child is not None:
+            inspect_tree(child, level + 1)
+
+
+for index in range(desktop.childCount):
+
+    application = desktop.getChildAtIndex(index)
+
+    print("\nAPPLICATION:", application.name)
+
+    if "calculator" in application.name.lower():
+        inspect_tree(application)
+
+
+
+Run:
+python3 inspect_calculator.py
+
+
+
